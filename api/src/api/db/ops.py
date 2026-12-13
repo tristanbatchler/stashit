@@ -19,6 +19,9 @@ db_conn_pool = AsyncConnectionPool(
     min_size=5,  # Keep 5 connections ready
     max_size=20,  # Allow up to 20 connections
     timeout=30,  # 30s connection timeout
+    # Test each connection before handing it out, so connections closed by a Postgres restart are
+    # replaced instead of failing requests with AdminShutdown.
+    check=AsyncConnectionPool.check_connection,
 )
 
 
