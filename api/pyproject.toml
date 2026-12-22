@@ -10,7 +10,6 @@ requires-python = ">=3.14"
 dependencies = [
     "aiofiles>=25.1.0",
     "argon2-cffi>=25.1.0",
-    "authlib>=1.7.2",
     "fastapi[standard]>=0.141.1",
     "google-auth-oauthlib>=1.4.1",
     "inflect>=7.5.0",
@@ -32,6 +31,8 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "basedpyright>=1.39.10",
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
     "ruff>=0.16.4",
 ]
 

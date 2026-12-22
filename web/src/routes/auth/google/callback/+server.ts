@@ -44,10 +44,8 @@ export const GET: RequestHandler = async ({ url }) => {
 		location
 	});
 
-	const setCookie = response.headers.get('set-cookie');
-
-	if (setCookie) {
-		headers.set('set-cookie', setCookie);
+	for (const cookie of response.headers.getSetCookie()) {
+		headers.append('set-cookie', cookie);
 	}
 
 	return new Response(null, {

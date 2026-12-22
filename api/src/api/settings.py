@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     ADMIN_EMAILS: set[str] = Field(default_factory=set)
     PASSWORD_LOCKOUT_EXPIRY_MINUTES: int = Field(default=15)
     PASSWORD_LOCKOUT_ATTEMPTS_THRESHOLD: int = Field(default=5)
+    STASH_MISS_LIMIT: int = Field(default=10, ge=1)
+    STASH_MISS_WINDOW_MINUTES: int = Field(default=10, ge=1)
     APP_UPLOADS_DIRECTORY: Path = Field(default=...)
 
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(

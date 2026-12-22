@@ -1,0 +1,8 @@
+.git
+.env
+uploads
+*.bak*
+**/node_modules
+**/.venv
+**/.svelte-kit
+web/build

@@ -54,7 +54,9 @@ docker compose up
 This starts:
 
 * The FastAPI API on port `8000`
-* The SvelteKit application on port `3000`
+* The SvelteKit application on port `3001`
+
+Both only accept connections from the same machine, so nginx has to run on it too.
 
 The API and web application communicate with each other over the Docker Compose network. The SvelteKit server therefore uses `http://api:8000` when running inside Docker, while browser requests use the same-origin `/api/...` paths.
 
@@ -128,7 +130,7 @@ To stop it:
 docker compose down
 ```
 
-Uploaded files are stored in the Docker `uploads` volume, so they persist when the containers are recreated.
+Uploaded files are stored in the `uploads` folder beside `docker-compose.yml`, so they persist when the containers are recreated.
 
 ## Tooling
 
@@ -142,6 +144,15 @@ running from the repo root. It will watch for saves on Python and SQL files and 
 commands to format my Python files or generate code from my SQL files accordingly.
 The FastAPI server *does* need to be running though if I'm running the `web-gen-types` 
 watcher, otherwise it can't access the OpenAPI spec to generate the TypeScript.
+
+### Tests
+
+The API's tests need a throwaway Postgres database, which they empty between tests:
+
+```sh
+cd api
+TEST_DATABASE=stash_test TEST_DB_HOST=127.0.0.1 TEST_DB_USERNAME=stash uv run pytest
+```
 
 ## Example
 
