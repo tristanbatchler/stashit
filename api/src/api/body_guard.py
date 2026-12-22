@@ -2,7 +2,7 @@
 from fastapi import HTTPException, Request
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.responses import JSONResponse
-from starlette.status import HTTP_401_UNAUTHORIZED
+from starlette.status import HTTP_401_UNAUTHORIZED, HTTP_403_FORBIDDEN
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .db.ops import db_conn_pool
@@ -13,7 +13,7 @@ class BodyGuardMiddleware:
     """Decides how much body a request may send before any of it is read.
 
     FastAPI reads the whole body before it runs an endpoint's dependencies, so a login check inside
-    the endpoint is too late to stop a stranger filling the disk. Only a logged-in upload gets the
+    the endpoint is too late to stop a stranger filling the disk. Only an admin's upload gets the
     large limit; everything else gets the small one.
     """
 
@@ -46,6 +46,10 @@ class BodyGuardMiddleware:
                 raise HTTPException(
                     HTTP_401_UNAUTHORIZED,
                     "You must log in first (or your session is expired/invalid)",
+                )
+            if not user.is_admin:
+                raise HTTPException(
+                    HTTP_403_FORBIDDEN, "Only admins can upload files"
                 )
         except HTTPException as e:
             response = JSONResponse({"detail": e.detail}, status_code=e.status_code)

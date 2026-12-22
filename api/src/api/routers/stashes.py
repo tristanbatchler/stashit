@@ -259,6 +259,8 @@ async def add_binary_stash(
             status_code=HTTP_401_UNAUTHORIZED,
             detail="You must log in first (or your session is expired/invalid)",
         )
+    if not current_user.is_admin:
+        raise HTTPException(HTTP_403_FORBIDDEN, "Only admins can upload files")
 
     try:
         uploads_dir = settings.APP_UPLOADS_DIRECTORY
