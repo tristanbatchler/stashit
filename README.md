@@ -145,6 +145,10 @@ commands to format my Python files or generate code from my SQL files accordingl
 The FastAPI server *does* need to be running though if I'm running the `web-gen-types` 
 watcher, otherwise it can't access the OpenAPI spec to generate the TypeScript.
 
+### Who can do what
+
+Anyone can stash text and open a link. Only admins can upload files and see the list of stashes. Admins are the Google accounts in `ADMIN_EMAILS`, e.g. `ADMIN_EMAILS=["me@example.com"]`; log out and in again after changing it.
+
 ### Tests
 
 The API's tests need a throwaway Postgres database, which they empty between tests:

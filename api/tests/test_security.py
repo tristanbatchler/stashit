@@ -219,10 +219,17 @@ def test_text_is_limited_to_a_megabyte(client):
     assert megabytes <= 2
 
 
-def test_a_logged_in_upload_over_a_megabyte_works(client, user):
+def test_only_admins_can_upload_files(client, user):
+    r = client.post(f"{V1}/stashes/file", files={"file": ("a.txt", b"x")}, headers=user | VISITOR)
+    assert (r.status_code, r.json()["detail"]) == (403, "Only admins can upload files")
+    r = client.post(f"{V1}/stashes/text", json={"content": "x"}, headers=user | VISITOR)
+    assert r.status_code == 201
+
+
+def test_an_admin_upload_over_a_megabyte_works(client, admin):
     content = b"b" * 3 * 2**20
     r = client.post(
-        f"{V1}/stashes/file", files={"file": ("../../a.bin", content)}, headers=user | VISITOR
+        f"{V1}/stashes/file", files={"file": ("../../a.bin", content)}, headers=admin | VISITOR
     )
     assert r.status_code == 201, r.text
     r = client.get(f"{V1}/stashes/file/{r.json()['slug']}", headers=ip("198.51.100.1"))
@@ -235,7 +242,7 @@ def test_a_banned_user_cannot_upload(client, admin, user):
     r = client.post(
         f"{V1}/stashes/file", files={"file": ("a.txt", b"x")}, headers=user | VISITOR
     )
-    assert r.status_code == 403
+    assert (r.status_code, r.json()["detail"]) == (403, "Your IP address has been banned.")
 
 
 # Google login
