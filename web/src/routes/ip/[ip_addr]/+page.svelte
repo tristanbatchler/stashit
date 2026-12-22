@@ -2,11 +2,18 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from './$types';
 
 	let { data, form } = $props();
 
 	let hasPreviousPage = $derived(data.page > 1);
 	let hasNextPage = $derived(data.activity.length === data.take);
+
+	// The field has no time zone, and only the browser knows which one the admin meant.
+	const sendExpiryAsUtc: SubmitFunction = ({ formData }) => {
+		const expires = formData.get('expires');
+		if (expires) formData.set('expires', new Date(String(expires)).toISOString());
+	};
 
 	function formatDate(value: string | Date | null | undefined): string {
 		if (!value) return 'Never';
@@ -27,6 +34,9 @@
 		<section>
 			<h2>Active ban</h2>
 			<dl>
+				<dt>Banned address</dt>
+				<dd>{data.activeBan.ip_address}</dd>
+
 				<dt>Added</dt>
 				<dd>{formatDate(data.activeBan.added)}</dd>
 
@@ -63,7 +73,7 @@
 		<section>
 			<h2>Ban IP address</h2>
 
-			<form method="POST" action="?/ban" use:enhance>
+			<form method="POST" action="?/ban" use:enhance={sendExpiryAsUtc}>
 				<label>
 					Expiry
 					<input type="datetime-local" name="expires" />
@@ -129,7 +139,7 @@
 
 		<nav aria-label="Activity pagination">
 			{#if hasPreviousPage}
-				<a href={resolve('/ip/${data.ipAddress}', {"page": `${data.page - 1}`, "take": `${data.take}`})}>
+				<a href={resolve(`/ip/[ip_addr]?page=${data.page - 1}&take=${data.take}`, { ip_addr: data.ipAddress })}>
 					Previous
 				</a>
 			{/if}
@@ -137,7 +147,7 @@
 			<span>Page {data.page}</span>
 
 			{#if hasNextPage}
-				<a href={resolve('/ip/${data.ipAddress}', {"page": `${data.page + 1}`, "take": `${data.take}`})}>
+				<a href={resolve(`/ip/[ip_addr]?page=${data.page + 1}&take=${data.take}`, { ip_addr: data.ipAddress })}>
 					Next
 				</a>
 			{/if}

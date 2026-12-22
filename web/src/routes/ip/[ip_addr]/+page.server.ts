@@ -93,7 +93,8 @@ export const actions: Actions = {
 		if (typeof expiresValue === 'string' && expiresValue.length > 0) {
 			const date = new Date(expiresValue);
 
-			if (Number.isNaN(date.getTime())) {
+			// Without a time zone it would be read in this server's, not the admin's.
+			if (!expiresValue.endsWith('Z') || Number.isNaN(date.getTime())) {
 				return fail(400, {
 					banError: 'Invalid expiry date'
 				});

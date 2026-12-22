@@ -383,7 +383,7 @@ SELECT
     expires
 FROM stash_lockouts
 WHERE stash_id = %(p1)s
-  AND ip_address = %(p2)s
+  AND ip_address <<= %(p2)s::inet
   AND expires > CURRENT_TIMESTAMP
 ORDER BY expires DESC
 LIMIT 1
@@ -505,7 +505,7 @@ GET_RECENT_FAILED_STASH_PASSWORD_ATTEMPTS: typing.Final[typing.LiteralString] = 
 SELECT COUNT(*)
 FROM stash_password_attempts
 WHERE stash_id = %(p1)s
-  AND ip_address = %(p2)s
+  AND ip_address <<= %(p2)s::inet
   AND successful = FALSE
   AND attempted_at > %(p3)s
 """
@@ -548,7 +548,7 @@ SELECT
     revoked_by_user_id,
     revocation_reason
 FROM ip_bans
-WHERE ip_address = %(p1)s
+WHERE ip_address <<= %(p1)s::inet
   AND revoked_at IS NULL
   AND (expires IS NULL OR expires > CURRENT_TIMESTAMP)
 ORDER BY expires DESC NULLS FIRST
@@ -849,8 +849,8 @@ async def create_stash_lockout(conn: ConnectionLike, *, stash_id: int, ip_addres
     await conn.execute(CREATE_STASH_LOCKOUT, {"p1": stash_id, "p2": ip_address, "p3": expires})
 
 
-async def get_active_stash_lockout(conn: ConnectionLike, *, stash_id: int, ip_address: str) -> GetActiveStashLockoutRow | None:
-    row = await (await conn.execute(GET_ACTIVE_STASH_LOCKOUT, {"p1": stash_id, "p2": ip_address})).fetchone()
+async def get_active_stash_lockout(conn: ConnectionLike, *, stash_id: int, network: str) -> GetActiveStashLockoutRow | None:
+    row = await (await conn.execute(GET_ACTIVE_STASH_LOCKOUT, {"p1": stash_id, "p2": network})).fetchone()
     if row is None:
         return None
     return GetActiveStashLockoutRow(id_=row[0], added=row[1], expires=row[2])
@@ -942,8 +942,8 @@ async def delete_stash_binary_path(conn: ConnectionLike, *, stash_id: int) -> st
     return row[0]
 
 
-async def get_recent_failed_stash_password_attempts(conn: ConnectionLike, *, stash_id: int, ip_address: str, attempted_since: datetime.datetime) -> int | None:
-    row = await (await conn.execute(GET_RECENT_FAILED_STASH_PASSWORD_ATTEMPTS, {"p1": stash_id, "p2": ip_address, "p3": attempted_since})).fetchone()
+async def get_recent_failed_stash_password_attempts(conn: ConnectionLike, *, stash_id: int, network: str, attempted_since: datetime.datetime) -> int | None:
+    row = await (await conn.execute(GET_RECENT_FAILED_STASH_PASSWORD_ATTEMPTS, {"p1": stash_id, "p2": network, "p3": attempted_since})).fetchone()
     if row is None:
         return None
     return row[0]
@@ -963,8 +963,8 @@ async def get_i_p_ban(conn: ConnectionLike, *, id_: int) -> models.IpBan | None:
     return models.IpBan(id_=row[0], ip_address=str(row[1]), added=row[2], expires=row[3], reason=row[4], added_by_user_id=row[5], revoked_at=row[6], revoked_by_user_id=row[7], revocation_reason=row[8])
 
 
-async def get_active_i_p_ban(conn: ConnectionLike, *, ip_address: str) -> models.IpBan | None:
-    row = await (await conn.execute(GET_ACTIVE_I_P_BAN, {"p1": ip_address})).fetchone()
+async def get_active_i_p_ban(conn: ConnectionLike, *, network: str) -> models.IpBan | None:
+    row = await (await conn.execute(GET_ACTIVE_I_P_BAN, {"p1": network})).fetchone()
     if row is None:
         return None
     return models.IpBan(id_=row[0], ip_address=str(row[1]), added=row[2], expires=row[3], reason=row[4], added_by_user_id=row[5], revoked_at=row[6], revoked_by_user_id=row[7], revocation_reason=row[8])

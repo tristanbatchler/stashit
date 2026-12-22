@@ -39,6 +39,7 @@ from ..dependencies import CurrentUser, DBConn, IPAddr, stash_miss_limiter
 from ..response_models import Message, StashMetadata
 from ..settings import settings
 from ..slug_service import new_slug
+from ..visitor import visitor_network
 
 logger = logging.getLogger(Path(__file__).name)
 
@@ -346,10 +347,11 @@ async def raise_if_password_checks_fail(
             "This stash is password protected",
         )
 
+    network = visitor_network(ip_addr)
     lockout = await query.get_active_stash_lockout(
         db_conn,
         stash_id=stash_id,
-        ip_address=ip_addr,
+        network=network,
     )
 
     if lockout is not None:
@@ -393,7 +395,7 @@ async def raise_if_password_checks_fail(
         failed_attempts = await query.get_recent_failed_stash_password_attempts(
             db_conn,
             stash_id=stash_id,
-            ip_address=ip_addr,
+            network=network,
             attempted_since=now - timedelta(minutes=lockout_minutes),
         )
 

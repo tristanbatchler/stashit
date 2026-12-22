@@ -1,7 +1,8 @@
-import ipaddress
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
+
+from .visitor import visitor_network
 
 
 class MissLimiter:
@@ -23,16 +24,8 @@ class MissLimiter:
         self._clock: Callable[[], float] = clock
         self._misses: OrderedDict[str, deque[float]] = OrderedDict()
 
-    @staticmethod
-    def _key(ip_addr: str) -> str:
-        # One IPv6 customer usually controls a whole /64, so count it as one visitor.
-        ip = ipaddress.ip_address(ip_addr)
-        if ip.version == 6:
-            return str(ipaddress.ip_network((ip, 64), strict=False))
-        return str(ip)
-
     def is_blocked(self, ip_addr: str) -> bool:
-        key = self._key(ip_addr)
+        key = visitor_network(ip_addr)
         misses = self._misses.get(key)
         if misses is None:
             return False
@@ -47,7 +40,7 @@ class MissLimiter:
         return len(misses) >= self._max_misses
 
     def record_miss(self, ip_addr: str) -> None:
-        key = self._key(ip_addr)
+        key = visitor_network(ip_addr)
         self._misses.setdefault(key, deque(maxlen=self._max_misses)).append(
             self._clock()
         )

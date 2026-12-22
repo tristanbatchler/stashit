@@ -37,6 +37,9 @@ export const load: PageServerLoad = async ({ params, parent, request }) => {
 		})
 	]);
 
+	const isExpired =
+		metadata.expires_at !== null && new Date(metadata.expires_at) <= new Date();
+
 	const result = {
 		slug,
 		user,
@@ -48,13 +51,14 @@ export const load: PageServerLoad = async ({ params, parent, request }) => {
 
 	if (
 		metadata.revoked_at ||
+		(isExpired && !user?.is_admin) ||
 		metadata.is_binary ||
 		(metadata.is_protected && !user?.is_admin)
 	) {
 		return result;
 	}
 
-	const { data: content, error: contentError } =
+	const { data: content, error: contentError, response: contentResponse } =
 		await getTextStashApiV1StashesTextSlugGet({
 			path: { slug },
 			credentials: 'include',
@@ -62,7 +66,7 @@ export const load: PageServerLoad = async ({ params, parent, request }) => {
 		});
 
 	if (contentError || content === undefined) {
-		error(500, {
+		error(contentResponse?.status ?? 500, {
 			message:
 				contentError && 'detail' in contentError
 					? String(contentError.detail)

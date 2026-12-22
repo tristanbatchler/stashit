@@ -23,7 +23,8 @@ RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
 COPY web/ ./
 
-COPY --from=openapi /openapi.json ./openapi.json
+# openapi-ts.config.ts expects it one level above the web folder.
+COPY --from=openapi /openapi.json /openapi.json
 
 RUN npm run gen-types
 

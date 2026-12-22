@@ -76,10 +76,10 @@ For example, the important part of an nginx configuration looks roughly like:
 location /api/ {
     proxy_pass http://127.0.0.1:8000;
 
-    # Identity Headers using Cloudflare shortcuts
+    # The visitor's address (needs the real_ip settings in nginx.conf)
     proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $http_cf_connecting_ip;
-    proxy_set_header X-Forwarded-For $http_cf_connecting_ip;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
 
     # Timeouts for API stability
@@ -91,10 +91,10 @@ location /api/ {
 location / {
     proxy_pass http://127.0.0.1:3001;
 
-    # Identity Headers using Cloudflare shortcuts
+    # The visitor's address (needs the real_ip settings in nginx.conf)
     proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $http_cf_connecting_ip;
-    proxy_set_header X-Forwarded-For $http_cf_connecting_ip;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
 
     proxy_http_version 1.1;
