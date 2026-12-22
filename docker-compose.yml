@@ -1,5 +1,7 @@
 services:
   api:
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
     build:
       context: ./api
     env_file:
@@ -9,11 +11,14 @@ services:
     volumes:
       - ./.env:/.env:ro
       - ./.env:/app/.env:ro
-      - uploads:/data/uploads
+      - ./uploads:/data/uploads
     ports:
-      - "8000:8000"
+      # Only nginx on this machine may connect: the API trusts the visitor address it is given.
+      - "127.0.0.1:8000:8000"
 
   web:
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
     build:
       context: .
       dockerfile: web/Dockerfile
@@ -26,10 +31,7 @@ services:
     depends_on:
       - api
     ports:
-      - "3000:3000"
-
-volumes:
-  uploads:
+      - "127.0.0.1:3001:3000"
 
 secrets:
   settings:

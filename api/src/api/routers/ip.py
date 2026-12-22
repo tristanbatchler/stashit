@@ -13,7 +13,7 @@ from starlette.status import (
 )
 
 from ..db import models, query
-from ..dependencies import CurrentUser, DBConn, banned_ips_cache
+from ..dependencies import CurrentUser, DBConn
 from ..response_models import Message
 from ..settings import settings
 
@@ -80,10 +80,10 @@ async def get_active_ip_ban(
 )
 async def add_ip_ban(
     ip_addr: str,
-    expires: Annotated[datetime | None, Body()],
-    reason: Annotated[str | None, Body()],
     db_conn: DBConn,
     current_user: CurrentUser,
+    expires: Annotated[datetime | None, Body()] = None,
+    reason: Annotated[str | None, Body()] = None,
 ) -> models.IpBan:
     if not current_user or not current_user.is_admin:
         raise HTTPException(
@@ -106,10 +106,6 @@ async def add_ip_ban(
             "Server could not create the ban, please try again later",
         )
 
-    active_ban = await query.get_active_i_p_ban(db_conn, ip_address=ip_addr)
-    if active_ban:
-        banned_ips_cache.add(ip_addr)
-
     return ban
 
 
@@ -120,9 +116,9 @@ async def add_ip_ban(
 )
 async def revoke_ban(
     ban_id: int,
-    reason: Annotated[str | None, Body()],
     db_conn: DBConn,
     current_user: CurrentUser,
+    reason: Annotated[str | None, Body()] = None,
 ):
     if not current_user or not current_user.is_admin:
         raise HTTPException(
@@ -144,6 +140,3 @@ async def revoke_ban(
             "Server could not revoke the ban, please try again later",
         )
 
-    active_ban = await query.get_active_i_p_ban(db_conn, ip_address=ip_addr)
-    if not active_ban and ip_addr in banned_ips_cache:
-        banned_ips_cache.remove(ip_addr)

@@ -25,11 +25,11 @@ export type BodyAddIpBanApiV1IpIpAddrBanPost = {
     /**
      * Expires
      */
-    expires: string | null;
+    expires?: string | null;
     /**
      * Reason
      */
-    reason: string | null;
+    reason?: string | null;
 };
 
 /**
@@ -44,52 +44,6 @@ export type BodyAddTextStashApiV1StashesTextPost = {
      * Password
      */
     password?: null;
-};
-
-/**
- * GetStashBySlugRow
- */
-export type GetStashBySlugRow = {
-    /**
-     * Id
-     */
-    id_: number;
-    /**
-     * Is Binary
-     */
-    is_binary: boolean;
-    /**
-     * Slug
-     */
-    slug: string;
-    /**
-     * Added
-     */
-    added: string;
-    /**
-     * Added By Ip
-     */
-    added_by_ip: string;
-    /**
-     * Added By User Id
-     */
-    added_by_user_id: number | null;
-    /**
-     * Revoked At
-     */
-    revoked_at: string | null;
-    /**
-     * Revoked By User Id
-     */
-    revoked_by_user_id: number | null;
-    /**
-     * Expires At
-     */
-    expires_at: string | null;
-    /**
-     * Is Protected
-     */
-    is_protected: boolean;
 };
 
 /**
@@ -264,6 +218,44 @@ export type Stash = {
      * Added By User Id
      */
     added_by_user_id: number | null;
+};
+
+/**
+ * StashMetadata
+ */
+export type StashMetadata = {
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Is Binary
+     */
+    is_binary: boolean;
+    /**
+     * Added
+     */
+    added: string;
+    /**
+     * Revoked At
+     */
+    revoked_at: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+    /**
+     * Is Protected
+     */
+    is_protected: boolean;
+    /**
+     * Added By Ip
+     */
+    added_by_ip?: string | null;
+    /**
+     * Revoked By User Id
+     */
+    revoked_by_user_id?: number | null;
 };
 
 /**
@@ -778,6 +770,10 @@ export type GetStashMetadataApiV1StashesMetadataSlugGetErrors = {
      */
     422: HttpValidationError;
     /**
+     * Too Many Requests
+     */
+    429: Message;
+    /**
      * Internal Server Error
      */
     500: Message;
@@ -789,7 +785,7 @@ export type GetStashMetadataApiV1StashesMetadataSlugGetResponses = {
     /**
      * Successful Response
      */
-    200: GetStashBySlugRow;
+    200: StashMetadata;
 };
 
 export type GetStashMetadataApiV1StashesMetadataSlugGetResponse = GetStashMetadataApiV1StashesMetadataSlugGetResponses[keyof GetStashMetadataApiV1StashesMetadataSlugGetResponses];
@@ -813,9 +809,17 @@ export type GetStashViewsApiV1StashesViewsSlugGetData = {
 
 export type GetStashViewsApiV1StashesViewsSlugGetErrors = {
     /**
+     * Not Found
+     */
+    404: Message;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Too Many Requests
+     */
+    429: Message;
     /**
      * Internal Server Error
      */
@@ -1039,7 +1043,7 @@ export type GetActiveIpBanApiV1IpIpAddrBansActiveGetResponses = {
 export type GetActiveIpBanApiV1IpIpAddrBansActiveGetResponse = GetActiveIpBanApiV1IpIpAddrBansActiveGetResponses[keyof GetActiveIpBanApiV1IpIpAddrBansActiveGetResponses];
 
 export type AddIpBanApiV1IpIpAddrBanPostData = {
-    body: BodyAddIpBanApiV1IpIpAddrBanPost;
+    body?: BodyAddIpBanApiV1IpIpAddrBanPost;
     path: {
         /**
          * Ip Addr
@@ -1080,7 +1084,7 @@ export type RevokeBanApiV1IpBansBanIdDeleteData = {
     /**
      * Reason
      */
-    body: string | null;
+    body?: string | null;
     path: {
         /**
          * Ban Id

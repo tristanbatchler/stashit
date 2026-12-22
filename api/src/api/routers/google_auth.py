@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth/google")
 
+OAUTH_STATE_COOKIE = "oauth_state"
+
 
 @router.get(
     "",
@@ -38,6 +40,7 @@ router = APIRouter(prefix="/auth/google")
     },
 )
 async def google_login(
+    response: Response,
     db_conn: DBConn,
     ip_addr: IPAddr,
     # named_route_uris: NamedRouteURIs,
@@ -78,6 +81,17 @@ async def google_login(
             ip_address=ip_addr,
         )
 
+    # Ties this login to this browser. Without it, someone could send a victim their own half-finished
+    # login link, and the victim would end up stashing things in the attacker's account.
+    response.set_cookie(
+        key=OAUTH_STATE_COOKIE,
+        value=state,
+        httponly=True,
+        secure=settings.APP_SESSION_COOKIE_SECURE,
+        samesite="lax",
+        max_age=60 * 10,
+    )
+
     return GoogleLoginLocation(url=authorization_url)
 
 
@@ -88,12 +102,20 @@ async def google_login(
     responses={HTTP_400_BAD_REQUEST: {"model": Message}},
 )
 async def google_callback(
+    request: Request,
     code: str,
     state: str,
     db_conn: DBConn,
     # named_route_uris: NamedRouteURIs,
 ) -> RedirectResponse:
     # redirect_uri = named_route_uris(GOOGLE_CALLBACK_ROUTE_ID)
+
+    browser_state = request.cookies.get(OAUTH_STATE_COOKIE, "")
+    if not secrets.compare_digest(browser_state.encode(), state.encode()):
+        raise HTTPException(
+            status_code=HTTP_400_BAD_REQUEST,
+            detail="This login was not started in this browser, please log in again",
+        )
 
     oauth_state = await query.get_o_auth_state(
         db_conn,
@@ -142,6 +164,13 @@ async def google_callback(
             detail="Google identity does not contain email",
         )
 
+    # Admin rights are granted by email, so Google has to have confirmed who owns it.
+    if google_identity.get("email_verified") is not True:
+        raise HTTPException(
+            status_code=HTTP_400_BAD_REQUEST,
+            detail="Google has not verified this email address",
+        )
+
     name = google_identity.get("name")
     if not isinstance(name, str):
         raise HTTPException(
@@ -169,7 +198,7 @@ async def google_callback(
             state=state,
         )
 
-        is_admin = email in settings.ADMIN_EMAILS
+        is_admin = email.lower() in settings.ADMIN_EMAILS
         user = await query.upsert_user(
             db_conn, google_sub=sub, email=email, name=name, is_admin=is_admin
         )
@@ -196,6 +225,12 @@ async def google_callback(
         secure=settings.APP_SESSION_COOKIE_SECURE,
         samesite="lax",
         max_age=60 * 60 * 24 * settings.APP_SESSION_DURATION_DAYS,
+    )
+    redirect.delete_cookie(
+        key=OAUTH_STATE_COOKIE,
+        httponly=True,
+        secure=settings.APP_SESSION_COOKIE_SECURE,
+        samesite="lax",
     )
 
     return redirect

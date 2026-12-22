@@ -35,8 +35,8 @@ from starlette.status import (
 )
 
 from ..db import models, query
-from ..dependencies import CurrentUser, DBConn, IPAddr
-from ..response_models import Message
+from ..dependencies import CurrentUser, DBConn, IPAddr, stash_miss_limiter
+from ..response_models import Message, StashMetadata
 from ..settings import settings
 from ..slug_service import new_slug
 
@@ -60,12 +60,8 @@ async def list_stashes(
     show_revoked: Annotated[bool, Query()] = False,
     show_expired: Annotated[bool, Query()] = False,
 ) -> Sequence[query.ListStashesRow]:
-    if (show_revoked or show_expired) and (
-        not current_user or not current_user.is_admin
-    ):
-        raise HTTPException(
-            HTTP_403_FORBIDDEN, "You are not allowed to list expired or revoked stashes"
-        )
+    if not current_user or not current_user.is_admin:
+        raise HTTPException(HTTP_403_FORBIDDEN, "You are not allowed to list stashes")
 
     return await query.list_stashes(
         db_conn,
@@ -443,7 +439,7 @@ async def unlock_protected_file_stash(
             HTTP_401_UNAUTHORIZED, "Server could not determine your IP address"
         )
 
-    stash = await get_stash_from_slug(slug, db_conn, current_user)
+    stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
 
     await raise_if_password_checks_fail(
         stash.id_, password, db_conn, ip_addr, current_user
@@ -477,7 +473,7 @@ async def unlock_protected_text_stash(
             HTTP_401_UNAUTHORIZED, "Server could not determine your IP address"
         )
 
-    stash = await get_stash_from_slug(slug, db_conn, current_user)
+    stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
 
     await raise_if_password_checks_fail(
         stash.id_, password, db_conn, ip_addr, current_user
@@ -485,15 +481,40 @@ async def unlock_protected_text_stash(
     return await _get_text_stash_text_response(stash.id_, db_conn, ip_addr)
 
 
-async def get_stash_from_slug(
-    slug: str, db_conn: DBConn, current_user: CurrentUser
+async def find_stash(
+    slug: str, db_conn: DBConn, ip_addr: str | None, current_user: CurrentUser
 ) -> query.GetStashBySlugRow:
+    """Every lookup by slug goes through here, so that guessing links is limited everywhere."""
+    if ip_addr is None:
+        raise HTTPException(
+            HTTP_401_UNAUTHORIZED, "The server could not determine your IP address"
+        )
+
+    is_admin = current_user is not None and current_user.is_admin
+
+    # Refuse real links too: answering those would tell a guesser which ones exist.
+    if not is_admin and stash_miss_limiter.is_blocked(ip_addr):
+        raise HTTPException(
+            HTTP_429_TOO_MANY_REQUESTS,
+            "Too many links that don't exist. Try again later.",
+        )
+
     stash = await query.get_stash_by_slug(db_conn, slug=slug)
 
     if stash is None:
+        if not is_admin:
+            stash_miss_limiter.record_miss(ip_addr)
         raise HTTPException(
             status_code=HTTP_404_NOT_FOUND, detail="Stash does not exist by that slug"
         )
+
+    return stash
+
+
+async def get_stash_from_slug(
+    slug: str, db_conn: DBConn, ip_addr: str, current_user: CurrentUser
+) -> query.GetStashBySlugRow:
+    stash = await find_stash(slug, db_conn, ip_addr, current_user)
 
     if (
         stash.expires_at
@@ -533,7 +554,7 @@ async def get_file_stash(
             detail="The server could not determine your IP address",
         )
 
-    stash = await get_stash_from_slug(slug, db_conn, current_user)
+    stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
 
     if not stash.is_binary:
         raise HTTPException(
@@ -596,7 +617,7 @@ async def get_text_stash(
             detail="The server could not determine your IP address",
         )
 
-    stash = await get_stash_from_slug(slug, db_conn, current_user)
+    stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
 
     if stash.is_binary:
         raise HTTPException(
@@ -627,21 +648,48 @@ async def _get_text_stash_text_response(
 @router.get(
     "/metadata/{slug}",
     status_code=HTTP_200_OK,
-    response_model=query.GetStashBySlugRow,
-    responses={HTTP_404_NOT_FOUND: {"model": Message}},
+    response_model=StashMetadata,
+    responses={
+        HTTP_404_NOT_FOUND: {"model": Message},
+        HTTP_429_TOO_MANY_REQUESTS: {"model": Message},
+    },
 )
-async def get_stash_metadata(slug: str, db_conn: DBConn) -> query.GetStashBySlugRow:
-    stash = await query.get_stash_by_slug(db_conn, slug=slug)
-    if stash is None:
-        raise HTTPException(
-            status_code=HTTP_404_NOT_FOUND, detail="Stash does not exist by that slug"
-        )
+async def get_stash_metadata(
+    slug: str, db_conn: DBConn, ip_addr: IPAddr, current_user: CurrentUser
+) -> StashMetadata:
+    stash = await find_stash(slug, db_conn, ip_addr, current_user)
+    is_admin = current_user is not None and current_user.is_admin
 
-    return stash
+    return StashMetadata(
+        slug=stash.slug,
+        is_binary=stash.is_binary,
+        added=stash.added,
+        revoked_at=stash.revoked_at,
+        expires_at=stash.expires_at,
+        is_protected=stash.is_protected,
+        added_by_ip=stash.added_by_ip if is_admin else None,
+        revoked_by_user_id=stash.revoked_by_user_id if is_admin else None,
+    )
 
 
-@router.get("/views/{slug}", status_code=HTTP_200_OK, response_model=int)
-async def get_stash_views(slug: str, unique: bool, db_conn: DBConn) -> int:
+@router.get(
+    "/views/{slug}",
+    status_code=HTTP_200_OK,
+    response_model=int,
+    responses={
+        HTTP_404_NOT_FOUND: {"model": Message},
+        HTTP_429_TOO_MANY_REQUESTS: {"model": Message},
+    },
+)
+async def get_stash_views(
+    slug: str,
+    unique: bool,
+    db_conn: DBConn,
+    ip_addr: IPAddr,
+    current_user: CurrentUser,
+) -> int:
+    _ = await find_stash(slug, db_conn, ip_addr, current_user)
+
     views: int | None = None
     if unique:
         views = await query.get_stash_unique_views_by_slug(db_conn, slug=slug)

@@ -1,0 +1,290 @@
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from api.main import app
+from api.routers import google_auth
+
+V1 = "/api/v1"
+
+
+def ip(address: str) -> dict[str, str]:
+    return {"x-forwarded-for": address}
+
+
+VISITOR = ip("203.0.113.5")
+
+
+def stash_text(client, content="hello", password=None, headers=VISITOR) -> str:
+    r = client.post(
+        f"{V1}/stashes/text", json={"content": content, "password": password}, headers=headers
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["slug"]
+
+
+# Listing
+
+
+def test_only_admins_can_list_stashes(client, user, admin):
+    slug = stash_text(client)
+    url = f"{V1}/stashes/?page=1&take=10"
+    assert client.get(url, headers=VISITOR).status_code == 403
+    assert client.get(url, headers=user | VISITOR).status_code == 403
+    r = client.get(url, headers=admin | VISITOR)
+    assert [s["slug"] for s in r.json()] == [slug]
+
+
+def test_a_link_still_works_for_anyone(client):
+    slug = stash_text(client, "shared")
+    r = client.get(f"{V1}/stashes/text/{slug}", headers=ip("198.51.100.1"))
+    assert (r.status_code, r.json()) == (200, "shared")
+    r = client.get(f"{V1}/stashes/views/{slug}?unique=true", headers=VISITOR)
+    assert r.json() == 1
+
+
+def test_metadata_shows_the_uploader_only_to_admins(client, admin):
+    slug = stash_text(client)
+    url = f"{V1}/stashes/metadata/{slug}"
+    r = client.get(url, headers=ip("198.51.100.1"))
+    assert r.status_code == 200
+    assert "203.0.113.5" not in r.text
+    assert client.get(url, headers=admin | VISITOR).json()["added_by_ip"] == "203.0.113.5"
+
+
+# Guessing links
+
+
+@pytest.mark.parametrize(
+    "path", ["metadata/{}", "text/{}", "file/{}", "views/{}?unique=false"]
+)
+def test_guessing_links_is_limited(client, admin, path):
+    slug = stash_text(client)
+    guesser = ip("198.51.100.7")
+    url = f"{V1}/stashes/" + path
+    codes = [client.get(url.format(f"Guess{i}"), headers=guesser).status_code for i in range(12)]
+    assert codes == [404] * 10 + [429] * 2
+    # A real link looks the same as a wrong one now, but only to the guesser.
+    real = f"{V1}/stashes/metadata/{slug}"
+    assert client.get(real, headers=guesser).status_code == 429
+    assert client.get(real, headers=VISITOR).status_code == 200
+    assert client.get(real, headers=guesser | admin).status_code == 200
+
+
+def test_unlocking_counts_as_guessing(client):
+    for _ in range(10):
+        r = client.post(f"{V1}/stashes/text/Nope/unlock", json="x", headers=VISITOR)
+        assert r.status_code == 404
+    r = client.post(f"{V1}/stashes/text/Nope/unlock", json="x", headers=VISITOR)
+    assert r.status_code == 429
+
+
+def test_one_ipv6_network_is_one_guesser(client):
+    codes = [
+        client.get(f"{V1}/stashes/metadata/x", headers=ip(f"2001:db8::{i:x}")).status_code
+        for i in range(1, 12)
+    ]
+    assert codes == [404] * 10 + [429]
+
+
+def test_limit_wears_off():
+    from api.miss_limiter import MissLimiter
+
+    now = 0.0
+    limiter = MissLimiter(2, 60, max_visitors=2, clock=lambda: now)
+    limiter.record_miss("1.1.1.1")
+    assert not limiter.is_blocked("1.1.1.1")
+    limiter.record_miss("1.1.1.1")
+    assert limiter.is_blocked("1.1.1.1")
+    now = 60.0
+    assert not limiter.is_blocked("1.1.1.1")
+    for address in ("1.1.1.1", "2.2.2.2", "3.3.3.3"):
+        limiter.record_miss(address)
+    assert len(limiter._misses) == 2
+
+
+# Passwords
+
+
+def test_password_lockout(client):
+    slug = stash_text(client, "secret", password="right")
+    url = f"{V1}/stashes/text/{slug}"
+    assert client.get(url, headers=VISITOR).status_code == 401
+    assert client.post(f"{url}/unlock", json="right", headers=VISITOR).json() == "secret"
+    codes = {
+        client.post(f"{url}/unlock", json="wrong", headers=VISITOR).status_code for _ in range(6)
+    }
+    assert codes == {401, 429}
+    assert client.post(f"{url}/unlock", json="right", headers=VISITOR).status_code == 429
+
+
+# Bans
+
+
+def ban(client, admin, address, expires="2099-01-01T00:00:00Z", reason="spam") -> int:
+    r = client.post(
+        f"{V1}/ip/{address}/ban", json={"expires": expires, "reason": reason}, headers=admin
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["id_"]
+
+
+def test_a_ban_covers_every_route_until_revoked(client, admin):
+    slug = stash_text(client)
+    ban_id = ban(client, admin, "203.0.113.5")
+    for path in (
+        f"stashes/metadata/{slug}",
+        f"stashes/text/{slug}",
+        "auth/google",
+        "auth/google/me",
+        "config/max-upload-bytes",
+    ):
+        assert client.get(f"{V1}/{path}", headers=VISITOR).status_code == 403, path
+    r = client.post(f"{V1}/stashes/text", json={"content": "x"}, headers=VISITOR)
+    assert r.status_code == 403
+    assert client.get(f"{V1}/auth/google/me", headers=ip("198.51.100.1")).status_code == 200
+
+    # An admin who banned their own address can undo it.
+    r = client.request(
+        "DELETE",
+        f"{V1}/ip/bans/{ban_id}",
+        content="null",
+        headers=admin | VISITOR | {"content-type": "application/json"},
+    )
+    assert r.status_code == 204
+    assert client.get(f"{V1}/auth/google/me", headers=VISITOR).status_code == 200
+
+
+def test_a_temporary_ban_ends(client, admin, db):
+    ban(client, admin, "203.0.113.5")
+    url = f"{V1}/auth/google/me"
+    assert client.get(url, headers=VISITOR).status_code == 403
+    db.execute("UPDATE ip_bans SET added = now() - interval '2 h', expires = now() - interval '1 h'")
+    assert client.get(url, headers=VISITOR).status_code == 200
+
+
+def test_a_ban_needs_no_expiry_or_reason(client, admin):
+    ban(client, admin, "203.0.113.5", expires=None, reason=None)
+    assert client.get(f"{V1}/auth/google/me", headers=VISITOR).status_code == 403
+
+
+def test_a_nonsense_address_is_refused(client):
+    r = client.post(f"{V1}/stashes/text", json={"content": "x"}, headers=ip("not-an-ip"))
+    assert r.status_code == 401
+
+
+# Request sizes
+
+
+FILE_START = b'--x\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\n'
+
+
+def send_body(client, path, content_type, start=b"", mb=8) -> tuple[int, int]:
+    """Posts without a Content-Length, and says how much of the body the app chose to read."""
+    sent = 0
+    status = 0
+
+    async def receive():
+        nonlocal sent
+        sent += 1
+        body = (start if sent == 1 else b"") + b"a" * 2**20
+        return {"type": "http.request", "body": body, "more_body": sent < mb}
+
+    async def send(message):
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+        "scheme": "https", "path": path, "raw_path": path.encode(), "query_string": b"",
+        "root_path": "", "client": ("203.0.113.5", 1), "server": ("testserver", 443),
+        "headers": [(b"content-type", content_type.encode())],
+    }  # fmt: skip
+    client.portal.call(app, scope, receive, send)
+    return status, sent
+
+
+def test_a_stranger_cannot_send_a_large_file(client):
+    status, megabytes = send_body(
+        client, f"{V1}/stashes/file", "multipart/form-data; boundary=x", FILE_START
+    )
+    assert (status, megabytes) == (401, 0)
+
+
+def test_text_is_limited_to_a_megabyte(client):
+    status, megabytes = send_body(client, f"{V1}/stashes/text", "application/json")
+    assert status == 413
+    assert megabytes <= 2
+
+
+def test_a_logged_in_upload_over_a_megabyte_works(client, user):
+    content = b"b" * 3 * 2**20
+    r = client.post(
+        f"{V1}/stashes/file", files={"file": ("../../a.bin", content)}, headers=user | VISITOR
+    )
+    assert r.status_code == 201, r.text
+    r = client.get(f"{V1}/stashes/file/{r.json()['slug']}", headers=ip("198.51.100.1"))
+    assert r.content == content
+    assert r.headers["content-disposition"] == 'attachment; filename="a.bin"'
+
+
+def test_a_banned_user_cannot_upload(client, admin, user):
+    ban(client, admin, "203.0.113.5")
+    r = client.post(
+        f"{V1}/stashes/file", files={"file": ("a.txt", b"x")}, headers=user | VISITOR
+    )
+    assert r.status_code == 403
+
+
+# Google login
+
+
+@pytest.fixture
+def google(monkeypatch):
+    identity = {
+        "sub": "1", "email": "Admin@example.com", "name": "A", "email_verified": True,
+    }  # fmt: skip
+    real_flow = google_auth.create_google_flow
+
+    def flow():
+        f = real_flow()
+        f.fetch_token = lambda **_: None
+        return f
+
+    monkeypatch.setattr(google_auth, "create_google_flow", flow)
+    monkeypatch.setattr(
+        "google_auth_oauthlib.flow.Flow.credentials", SimpleNamespace(id_token="t")
+    )
+    monkeypatch.setattr(google_auth.id_token, "verify_oauth2_token", lambda *_: identity)
+    return identity
+
+
+def start_login(client) -> str:
+    r = client.get(f"{V1}/auth/google", headers=VISITOR)
+    return parse_qs(urlparse(r.json()["url"]).query)["state"][0]
+
+
+def finish_login(client, state):
+    return client.get(
+        f"{V1}/auth/google/callback?code=c&state={state}", headers=VISITOR, follow_redirects=False
+    )
+
+
+def test_login_works_in_the_browser_that_started_it(client, google):
+    assert finish_login(client, start_login(client)).status_code == 303
+    assert client.get(f"{V1}/auth/google/me").json()["is_admin"] is True
+    assert "oauth_state" not in client.cookies
+
+
+def test_login_is_refused_in_another_browser(client, google):
+    state = start_login(client)
+    client.cookies.clear()
+    assert finish_login(client, state).status_code == 400
+    assert "session" not in client.cookies
+
+
+def test_an_unverified_email_is_refused(client, google):
+    google["email_verified"] = False
+    assert finish_login(client, start_login(client)).status_code == 400

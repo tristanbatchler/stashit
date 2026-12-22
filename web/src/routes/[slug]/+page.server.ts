@@ -12,13 +12,13 @@ export const load: PageServerLoad = async ({ params, parent, request }) => {
 	const { user } = await parent();
 	const cookie = request.headers.get('cookie') ?? '';
 
-	const { data: metadata, error: metadataError } =
+	const { data: metadata, error: metadataError, response } =
 		await getStashMetadataApiV1StashesMetadataSlugGet({
 			path: { slug }
 		});
 
 	if (metadataError || !metadata) {
-		error(404, {
+		error(response?.status ?? 500, {
 			message:
 				metadataError && 'detail' in metadataError
 					? String(metadataError.detail)

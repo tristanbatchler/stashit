@@ -6,17 +6,19 @@ from pathlib import Path
 
 from fastapi import (
     APIRouter,
+    Depends,
     FastAPI,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.status import (
     HTTP_200_OK,
     HTTP_500_INTERNAL_SERVER_ERROR,
 )
 
 from . import app_directory
+from .body_guard import BodyGuardMiddleware
 from .db import ops
+from .dependencies import get_ip_addr
 from .response_models import Message
 from .routers.google_auth import router as google_auth_router
 from .routers.ip import router as ip_router
@@ -42,6 +44,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 app: FastAPI = FastAPI(lifespan=lifespan, servers=[{"url": "/"}])
 
+app.add_middleware(
+    BodyGuardMiddleware,
+    upload_path="/api/v1/stashes/file",
+    max_upload_size=settings.APP_MAX_UPLOAD_BYTES
+    + settings.APP_NON_UPLOAD_MAX_BODY_SIZE,
+    max_body_size=settings.APP_NON_UPLOAD_MAX_BODY_SIZE,
+)
+
 # Allow the SvelteKit dev server (and built site) to call this API from the browser.
 app.add_middleware(
     CORSMiddleware,
@@ -51,14 +61,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.add_middleware(
-    RequestBodyLimitMiddleware,
-    max_body_size=settings.APP_MAX_UPLOAD_BYTES + settings.APP_NON_UPLOAD_MAX_BODY_SIZE,
-)
 
-
+# get_ip_addr turns away banned addresses, so every route has to go through it.
 main_router = APIRouter(
-    prefix="/api/v1", responses={HTTP_500_INTERNAL_SERVER_ERROR: {"model": Message}}
+    prefix="/api/v1",
+    dependencies=[Depends(get_ip_addr)],
+    responses={HTTP_500_INTERNAL_SERVER_ERROR: {"model": Message}},
 )
 
 main_router.include_router(stashes_router)
