@@ -13,6 +13,7 @@ from .db import models, query
 from .db.ops import get_db_conn
 from .miss_limiter import MissLimiter
 from .settings import settings
+from .visitor import visitor_network
 
 logger = logging.getLogger(Path(__file__).name)
 
@@ -67,7 +68,7 @@ async def get_ip_addr(
     if current_user and current_user.is_admin:
         return ip
 
-    if await query.get_active_i_p_ban(db_conn, ip_address=ip):
+    if await query.get_active_i_p_ban(db_conn, network=visitor_network(ip)):
         raise HTTPException(
             status_code=HTTP_403_FORBIDDEN,
             detail="Your IP address has been banned.",

@@ -223,8 +223,8 @@ SELECT
     added,
     expires
 FROM stash_lockouts
-WHERE stash_id = $1
-  AND ip_address = $2
+WHERE stash_id = @stash_id
+  AND ip_address <<= @network::inet
   AND expires > CURRENT_TIMESTAMP
 ORDER BY expires DESC
 LIMIT 1;
@@ -344,7 +344,7 @@ RETURNING file_path;
 SELECT COUNT(*)
 FROM stash_password_attempts
 WHERE stash_id = @stash_id
-  AND ip_address = @ip_address
+  AND ip_address <<= @network::inet
   AND successful = FALSE
   AND attempted_at > @attempted_since;
 
@@ -386,7 +386,7 @@ SELECT
     revoked_by_user_id,
     revocation_reason
 FROM ip_bans
-WHERE ip_address = $1
+WHERE ip_address <<= @network::inet
   AND revoked_at IS NULL
   AND (expires IS NULL OR expires > CURRENT_TIMESTAMP)
 ORDER BY expires DESC NULLS FIRST

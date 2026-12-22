@@ -119,6 +119,16 @@ def test_password_lockout(client):
     assert client.post(f"{url}/unlock", json="right", headers=VISITOR).status_code == 429
 
 
+def test_password_lockout_covers_the_whole_ipv6_network(client):
+    slug = stash_text(client, "secret", password="right")
+    url = f"{V1}/stashes/text/{slug}/unlock"
+    for i in range(1, 7):
+        r = client.post(url, json="wrong", headers=ip(f"2001:db8::{i}"))
+    assert r.status_code == 429
+    assert client.post(url, json="right", headers=ip("2001:db8::99")).status_code == 429
+    assert client.post(url, json="right", headers=ip("2001:db8:0:1::1")).status_code == 200
+
+
 # Bans
 
 
@@ -172,6 +182,26 @@ def test_a_ban_needs_no_expiry_or_reason(client, admin):
 def test_a_nonsense_address_is_refused(client):
     r = client.post(f"{V1}/stashes/text", json={"content": "x"}, headers=ip("not-an-ip"))
     assert r.status_code == 401
+
+
+def test_a_ban_covers_the_whole_ipv6_network(client, admin):
+    url = f"{V1}/auth/google/me"
+    ban_id = ban(client, admin, "2001:db8::1")
+    assert client.get(url, headers=ip("2001:db8::2")).status_code == 403
+    assert client.get(url, headers=ip("2001:db8:0:1::1")).status_code == 200
+    r = client.get(f"{V1}/ip/2001:db8::2/bans/active", headers=admin)
+    assert r.json()["id_"] == ban_id
+
+
+def test_an_ipv4_ban_covers_one_address(client, admin):
+    ban(client, admin, "203.0.113.5")
+    assert client.get(f"{V1}/auth/google/me", headers=ip("203.0.113.6")).status_code == 200
+
+
+@pytest.mark.parametrize("expires", ["2020-01-01T00:00:00Z", "2099-01-01T00:00:00"])
+def test_a_ban_needs_a_future_expiry_with_a_time_zone(client, admin, expires):
+    r = client.post(f"{V1}/ip/203.0.113.5/ban", json={"expires": expires}, headers=admin)
+    assert r.status_code == 422
 
 
 # Request sizes

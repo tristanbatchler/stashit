@@ -1,9 +1,10 @@
 import logging
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException, Query
+from pydantic import AwareDatetime
 from starlette.status import (
     HTTP_200_OK,
     HTTP_204_NO_CONTENT,
@@ -16,6 +17,7 @@ from ..db import models, query
 from ..dependencies import CurrentUser, DBConn
 from ..response_models import Message
 from ..settings import settings
+from ..visitor import visitor_network
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +68,9 @@ async def get_active_ip_ban(
             "You are not allowed to do that",
         )
 
-    return await query.get_active_i_p_ban(db_conn, ip_address=ip_addr)
+    return await query.get_active_i_p_ban(
+        db_conn, network=visitor_network(ip_addr)
+    )
 
 
 @router.post(
@@ -82,13 +86,19 @@ async def add_ip_ban(
     ip_addr: str,
     db_conn: DBConn,
     current_user: CurrentUser,
-    expires: Annotated[datetime | None, Body()] = None,
+    expires: Annotated[AwareDatetime | None, Body()] = None,
     reason: Annotated[str | None, Body()] = None,
 ) -> models.IpBan:
     if not current_user or not current_user.is_admin:
         raise HTTPException(
             HTTP_403_FORBIDDEN,
             "You are not allowed to do that",
+        )
+
+    if expires and expires <= datetime.now(UTC):
+        raise HTTPException(
+            HTTP_422_UNPROCESSABLE_CONTENT,
+            "The ban's expiry must be in the future",
         )
 
     async with db_conn.transaction():

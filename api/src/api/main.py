@@ -72,7 +72,6 @@ main_router = APIRouter(
 main_router.include_router(stashes_router)
 main_router.include_router(google_auth_router)
 main_router.include_router(ip_router)
-app.include_router(main_router)
 
 
 @main_router.get(
@@ -80,3 +79,6 @@ app.include_router(main_router)
 )
 async def get_config() -> int:
     return settings.APP_MAX_UPLOAD_BYTES
+
+
+app.include_router(main_router)

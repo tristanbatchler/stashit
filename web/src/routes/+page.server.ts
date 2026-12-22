@@ -14,21 +14,22 @@ export const load: PageServerLoad = async ({ url, parent, request }) => {
 	if (!user?.is_admin) redirect(303, resolve('/stashes/new', {}));
 
 	const cookie = request.headers.get('cookie') ?? '';
-	const take = page === 1 ? PAGE_SIZE + 1 : PAGE_SIZE;
+	const list = (page: number, take: number) =>
+		listStashesApiV1StashesGet({
+			query: { page, take, show_revoked: true, show_expired: true },
+			credentials: 'include',
+			headers: { cookie }
+		});
 
-	const stashesPromise = listStashesApiV1StashesGet({
-		query: { page, take, show_revoked: true, show_expired: true },
-		credentials: 'include', 
-		headers: { cookie }
-	}).then((response) => {
-		const stashes = response.data ?? [];
-
-		return {
-			error: response.error,
-			stashes: stashes.slice(0, PAGE_SIZE),
-			hasNext: stashes.length > PAGE_SIZE
-		};
-	});
+	const stashesPromise = Promise.all([
+		list(page, PAGE_SIZE),
+		// The first stash after this page, to know whether there is a next one.
+		list(page * PAGE_SIZE + 1, 1)
+	]).then(([current, next]) => ({
+		error: current.error,
+		stashes: current.data ?? [],
+		hasNext: (next.data ?? []).length > 0
+	}));
 
 	return {
 		page,

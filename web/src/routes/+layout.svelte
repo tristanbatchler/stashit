@@ -4,7 +4,7 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import { browser } from '$app/environment';
 	import { googleLogoutApiV1AuthGoogleLogoutPost } from '$lib/client/sdk.gen.js';
-	import { error, redirect } from '@sveltejs/kit';
+	import { goto } from '$app/navigation';
 
 	let { children, data } = $props();
 
@@ -36,12 +36,12 @@
 		};
 	});
 
+	let logoutFailed = $state(false);
+
 	async function logout() {
 		const {error: err} = await googleLogoutApiV1AuthGoogleLogoutPost();
-		if (err) {
-			error(500, err.detail);
-		}
-		throw redirect(303, resolve('/', {}));
+		logoutFailed = Boolean(err);
+		if (!err) await goto(resolve('/', {}), { invalidateAll: true });
 	}
 </script>
 
@@ -92,5 +92,8 @@
 </header>
 
 <main class="container app-main">
+	{#if logoutFailed}
+		<p role="alert">Could not log you out. Please try again.</p>
+	{/if}
 	{@render children()}
 </main>
