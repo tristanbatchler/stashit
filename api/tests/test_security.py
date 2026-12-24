@@ -216,6 +216,34 @@ def test_password_lockout_covers_the_whole_ipv6_network(client):
     assert client.post(url, json="right", headers=ip("2001:db8:0:1::1")).status_code == 200
 
 
+@pytest.mark.parametrize("as_admin", [False, True])
+def test_unlocking_the_wrong_kind_of_stash_is_a_clear_error(client, admin, as_admin):
+    def upload(password) -> str:
+        r = client.post(
+            f"{V1}/stashes/file",
+            files={"file": ("a.txt", b"x")},
+            data={"password": password} if password else None,
+            headers=admin | VISITOR,
+        )
+        assert r.status_code == 201, r.text
+        return r.json()["slug"]
+
+    headers = VISITOR | (admin if as_admin else {})
+    for kind, slug, detail in (
+        ("text", stash_text(client), "This stash has no password"),
+        ("file", upload(None), "This stash has no password"),
+        ("text", upload("right"), "This is a file stash"),
+        ("file", stash_text(client, password="right"), "This is a text stash"),
+    ):
+        r = client.post(f"{V1}/stashes/{kind}/{slug}/unlock", json="right", headers=headers)
+        assert (r.status_code, r.json()["detail"]) == (400, detail)
+
+    r = client.post(
+        f"{V1}/stashes/file/{upload('right')}/unlock", json="right", headers=headers
+    )
+    assert (r.status_code, r.content) == (200, b"x")
+
+
 # Bans
 
 

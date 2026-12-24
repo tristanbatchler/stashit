@@ -425,6 +425,15 @@ async def raise_if_password_checks_fail(
         )
 
 
+def raise_if_cannot_be_unlocked(stash: query.GetStashBySlugRow, as_binary: bool):
+    if stash.is_binary != as_binary:
+        kind = "file" if stash.is_binary else "text"
+        raise HTTPException(HTTP_400_BAD_REQUEST, f"This is a {kind} stash")
+
+    if not stash.is_protected:
+        raise HTTPException(HTTP_400_BAD_REQUEST, "This stash has no password")
+
+
 @router.post(
     "/file/{slug}/unlock",
     status_code=HTTP_200_OK,
@@ -452,6 +461,7 @@ async def unlock_protected_file_stash(
         )
 
     stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
+    raise_if_cannot_be_unlocked(stash, as_binary=True)
 
     await raise_if_password_checks_fail(
         stash.id_, password, db_conn, ip_addr, current_user
@@ -486,6 +496,7 @@ async def unlock_protected_text_stash(
         )
 
     stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
+    raise_if_cannot_be_unlocked(stash, as_binary=False)
 
     await raise_if_password_checks_fail(
         stash.id_, password, db_conn, ip_addr, current_user
