@@ -75,6 +75,9 @@ async def list_stashes(
 
 MAX_SLUG_ATTEMPTS = 10
 
+# One message for every missing stash, so that it doesn't say which ones were revoked.
+STASH_NOT_FOUND = "Stash does not exist by that slug"
+
 password_hasher = PasswordHasher()
 
 
@@ -514,7 +517,7 @@ async def get_stash_from_slug(
         if not is_admin:
             stash_miss_limiter.record_miss(ip_addr)
         raise HTTPException(
-            status_code=HTTP_404_NOT_FOUND, detail="Stash does not exist by that slug"
+            status_code=HTTP_404_NOT_FOUND, detail=STASH_NOT_FOUND
         )
 
     if stash.expires_at and stash.expires_at <= datetime.now(UTC) and not is_admin:
@@ -569,9 +572,7 @@ async def _get_file_stash_file_response(
 ) -> FileResponse:
     file_path = await query.get_stash_binary_path(db_conn, stash_id=stash_id)
     if file_path is None:
-        raise HTTPException(
-            HTTP_404_NOT_FOUND, "Stash content does not exist (is likely revoked)"
-        )
+        raise HTTPException(HTTP_404_NOT_FOUND, STASH_NOT_FOUND)
 
     path = Path(file_path)
     if not path.is_file():
@@ -632,9 +633,7 @@ async def _get_text_stash_text_response(
 ) -> str:
     content = await query.get_stash_text_content(db_conn, stash_id=stash_id)
     if content is None:
-        raise HTTPException(
-            HTTP_404_NOT_FOUND, "Stash content does not exist (is likely revoked)"
-        )
+        raise HTTPException(HTTP_404_NOT_FOUND, STASH_NOT_FOUND)
 
     async with db_conn.transaction():
         await query.create_stash_view(db_conn, stash_id=stash_id, ip_address=ip_addr)

@@ -109,6 +109,8 @@ def test_admins_still_see_revoked_and_expired_stashes(client, admin, db):
     assert (r.status_code, r.json()["revoked_at"] is None) == (200, False)
     r = client.get(f"{V1}/stashes/views/{slug}?unique=true", headers=admin | VISITOR)
     assert (r.status_code, r.json()) == (200, 0)
+    r = client.get(f"{V1}/stashes/text/{slug}", headers=admin | VISITOR)
+    assert (r.status_code, r.json()["detail"]) == (404, "Stash does not exist by that slug")
 
 
 # Guessing links
