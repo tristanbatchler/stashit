@@ -53,6 +53,64 @@ def test_metadata_shows_the_uploader_only_to_admins(client, admin):
     assert client.get(url, headers=admin | VISITOR).json()["added_by_ip"] == "203.0.113.5"
 
 
+# Revoked and expired stashes
+
+
+STASH_PATHS = ["metadata/{}", "views/{}?unique=true", "text/{}", "file/{}"]
+
+
+def revoke(client, admin, slug) -> None:
+    assert client.delete(f"{V1}/stashes/{slug}", headers=admin | VISITOR).status_code == 204
+
+
+@pytest.mark.parametrize("password", [None, "right"])
+def test_a_revoked_stash_looks_like_it_never_existed(client, admin, password):
+    slug = stash_text(client, password=password)
+    revoke(client, admin, slug)
+    for path in STASH_PATHS:
+        url = f"{V1}/stashes/{path}"
+        revoked = client.get(url.format(slug), headers=VISITOR)
+        missing = client.get(url.format("Nope"), headers=VISITOR)
+        assert (revoked.status_code, revoked.text) == (404, missing.text), path
+    for kind in ("text", "file"):
+        url = f"{V1}/stashes/{kind}/{{}}/unlock"
+        revoked = client.post(url.format(slug), json="wrong", headers=ip("198.51.100.1"))
+        missing = client.post(url.format("Nope"), json="wrong", headers=ip("198.51.100.1"))
+        assert (revoked.status_code, revoked.text) == (404, missing.text), kind
+
+
+def test_a_revoked_stash_counts_as_a_wrong_guess(client, admin):
+    slug = stash_text(client)
+    revoke(client, admin, slug)
+    url = f"{V1}/stashes/metadata/{slug}"
+    codes = [client.get(url, headers=VISITOR).status_code for _ in range(11)]
+    assert codes == [404] * 10 + [429]
+
+
+def test_an_expired_stash_is_gone_everywhere(client, db):
+    slug = stash_text(client)
+    db.execute(
+        "INSERT INTO stashes_expiries (stash_id, expires_at)"
+        " SELECT id, now() - interval '1 h' FROM stashes"
+    )
+    for path in STASH_PATHS:
+        r = client.get(f"{V1}/stashes/{path}".format(slug), headers=VISITOR)
+        assert r.status_code == 410, path
+
+
+def test_admins_still_see_revoked_and_expired_stashes(client, admin, db):
+    slug = stash_text(client)
+    db.execute(
+        "INSERT INTO stashes_expiries (stash_id, expires_at)"
+        " SELECT id, now() - interval '1 h' FROM stashes"
+    )
+    revoke(client, admin, slug)
+    r = client.get(f"{V1}/stashes/metadata/{slug}", headers=admin | VISITOR)
+    assert (r.status_code, r.json()["revoked_at"] is None) == (200, False)
+    r = client.get(f"{V1}/stashes/views/{slug}?unique=true", headers=admin | VISITOR)
+    assert (r.status_code, r.json()) == (200, 0)
+
+
 # Guessing links
 
 

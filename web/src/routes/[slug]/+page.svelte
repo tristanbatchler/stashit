@@ -12,10 +12,6 @@
 	let pageUrl = $derived(page.url.href);
 	let isAdmin = $derived(data.user?.is_admin ?? false);
 	let isRevoked = $derived(data.metadata.revoked_at !== null);
-	let isExpired = $derived(
-		data.metadata.expires_at !== null &&
-			new Date(data.metadata.expires_at) <= new Date()
-	);
 	let unlockedContent = $derived(form?.unlockedContent);
 	let unlockError = $derived(form?.unlockError);
 
@@ -104,11 +100,6 @@
 	{#if isRevoked}
 		<blockquote class="status-error">
 			<strong>Stash Revoked:</strong> This content has been revoked and is no longer accessible.
-		</blockquote>
-
-	{:else if isExpired && !isAdmin}
-		<blockquote class="status-error">
-			<strong>Stash Expired:</strong> This content has reached its expiry limit.
 		</blockquote>
 
 	{:else}
@@ -224,7 +215,7 @@
 		</footer>
 
 	<!-- Standard User Footer Stats & Sharing -->
-	{:else if !isRevoked && !isExpired}
+	{:else}
 		<footer>
 			<div class="grid">
 				<div>

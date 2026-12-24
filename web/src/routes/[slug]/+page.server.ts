@@ -17,6 +17,7 @@ export const load: PageServerLoad = async ({ params, parent, request }) => {
 			path: { slug }
 		});
 
+	// Includes revoked (404) and expired (410) stashes, unless an admin is looking.
 	if (metadataError || !metadata) {
 		error(response?.status ?? 500, {
 			message:
@@ -37,9 +38,6 @@ export const load: PageServerLoad = async ({ params, parent, request }) => {
 		})
 	]);
 
-	const isExpired =
-		metadata.expires_at !== null && new Date(metadata.expires_at) <= new Date();
-
 	const result = {
 		slug,
 		user,
@@ -51,7 +49,6 @@ export const load: PageServerLoad = async ({ params, parent, request }) => {
 
 	if (
 		metadata.revoked_at ||
-		(isExpired && !user?.is_admin) ||
 		metadata.is_binary ||
 		(metadata.is_protected && !user?.is_admin)
 	) {

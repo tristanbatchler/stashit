@@ -485,10 +485,14 @@ async def unlock_protected_text_stash(
     return await _get_text_stash_text_response(stash.id_, db_conn, ip_addr)
 
 
-async def find_stash(
+async def get_stash_from_slug(
     slug: str, db_conn: DBConn, ip_addr: str | None, current_user: CurrentUser
 ) -> query.GetStashBySlugRow:
-    """Every lookup by slug goes through here, so that guessing links is limited everywhere."""
+    """Every lookup by slug goes through here, so that all routes agree on what a visitor may see.
+
+    Admins see everything. For anyone else a revoked stash is a 404, exactly like one that never
+    existed, and an expired stash is a 410. Guessing links is limited here too.
+    """
     if ip_addr is None:
         raise HTTPException(
             HTTP_401_UNAUTHORIZED, "The server could not determine your IP address"
@@ -505,26 +509,15 @@ async def find_stash(
 
     stash = await query.get_stash_by_slug(db_conn, slug=slug)
 
-    if stash is None:
+    # Revoked stashes count as misses too, or the limit would tell them apart from wrong links.
+    if stash is None or (stash.revoked_at and not is_admin):
         if not is_admin:
             stash_miss_limiter.record_miss(ip_addr)
         raise HTTPException(
             status_code=HTTP_404_NOT_FOUND, detail="Stash does not exist by that slug"
         )
 
-    return stash
-
-
-async def get_stash_from_slug(
-    slug: str, db_conn: DBConn, ip_addr: str, current_user: CurrentUser
-) -> query.GetStashBySlugRow:
-    stash = await find_stash(slug, db_conn, ip_addr, current_user)
-
-    if (
-        stash.expires_at
-        and stash.expires_at <= datetime.now(UTC)
-        and not (current_user and current_user.is_admin)
-    ):
+    if stash.expires_at and stash.expires_at <= datetime.now(UTC) and not is_admin:
         raise HTTPException(
             status_code=HTTP_410_GONE,
             detail="Stash has expired and is no longer available",
@@ -655,13 +648,14 @@ async def _get_text_stash_text_response(
     response_model=StashMetadata,
     responses={
         HTTP_404_NOT_FOUND: {"model": Message},
+        HTTP_410_GONE: {"model": Message},
         HTTP_429_TOO_MANY_REQUESTS: {"model": Message},
     },
 )
 async def get_stash_metadata(
     slug: str, db_conn: DBConn, ip_addr: IPAddr, current_user: CurrentUser
 ) -> StashMetadata:
-    stash = await find_stash(slug, db_conn, ip_addr, current_user)
+    stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
     is_admin = current_user is not None and current_user.is_admin
 
     return StashMetadata(
@@ -682,6 +676,7 @@ async def get_stash_metadata(
     response_model=int,
     responses={
         HTTP_404_NOT_FOUND: {"model": Message},
+        HTTP_410_GONE: {"model": Message},
         HTTP_429_TOO_MANY_REQUESTS: {"model": Message},
     },
 )
@@ -692,7 +687,7 @@ async def get_stash_views(
     ip_addr: IPAddr,
     current_user: CurrentUser,
 ) -> int:
-    _ = await find_stash(slug, db_conn, ip_addr, current_user)
+    _ = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
 
     views: int | None = None
     if unique:

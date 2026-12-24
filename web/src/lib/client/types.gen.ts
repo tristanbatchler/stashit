@@ -766,6 +766,10 @@ export type GetStashMetadataApiV1StashesMetadataSlugGetErrors = {
      */
     404: Message;
     /**
+     * Gone
+     */
+    410: Message;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -812,6 +816,10 @@ export type GetStashViewsApiV1StashesViewsSlugGetErrors = {
      * Not Found
      */
     404: Message;
+    /**
+     * Gone
+     */
+    410: Message;
     /**
      * Validation Error
      */
