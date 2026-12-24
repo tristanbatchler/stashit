@@ -272,19 +272,6 @@ INSERT INTO stashes_expiries (
 VALUES ($1, $2);
 
 
--- name: GetStashOneTimeView :one
-SELECT stash_id
-FROM stashes_one_time_views
-WHERE stash_id = $1;
-
-
--- name: CreateStashOneTimeView :exec
-INSERT INTO stashes_one_time_views (
-    stash_id
-)
-VALUES ($1);
-
-
 -- name: GetStashPasswordHash :one
 SELECT password_hash
 FROM stashes_password_hashes

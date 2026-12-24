@@ -14,7 +14,6 @@ __all__: collections.abc.Sequence[str] = (
     "StashView",
     "StashesBinaryPath",
     "StashesExpiry",
-    "StashesOneTimeView",
     "StashesPasswordHash",
     "StashesRevocation",
     "StashesTextContent",
@@ -116,12 +115,6 @@ class StashesExpiry(pydantic.BaseModel):
 
     stash_id: int
     expires_at: datetime.datetime
-
-
-class StashesOneTimeView(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(arbitrary_types_allowed=True)
-
-    stash_id: int
 
 
 class StashesPasswordHash(pydantic.BaseModel):
