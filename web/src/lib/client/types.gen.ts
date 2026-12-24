@@ -47,6 +47,28 @@ export type BodyAddTextStashApiV1StashesTextPost = {
 };
 
 /**
+ * CreatedStash
+ */
+export type CreatedStash = {
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Is Protected
+     */
+    is_protected: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+};
+
+/**
  * GoogleLoginLocation
  */
 export type GoogleLoginLocation = {
@@ -188,36 +210,6 @@ export type Message = {
      * Detail
      */
     detail: string;
-};
-
-/**
- * Stash
- */
-export type Stash = {
-    /**
-     * Id
-     */
-    id_: number;
-    /**
-     * Is Binary
-     */
-    is_binary: boolean;
-    /**
-     * Slug
-     */
-    slug: string;
-    /**
-     * Added
-     */
-    added: string;
-    /**
-     * Added By Ip
-     */
-    added_by_ip: string;
-    /**
-     * Added By User Id
-     */
-    added_by_user_id: number | null;
 };
 
 /**
@@ -471,7 +463,7 @@ export type AddTextStashApiV1StashesTextPostResponses = {
     /**
      * Successful Response
      */
-    201: Stash;
+    201: CreatedStash;
 };
 
 export type AddTextStashApiV1StashesTextPostResponse = AddTextStashApiV1StashesTextPostResponses[keyof AddTextStashApiV1StashesTextPostResponses];
@@ -509,7 +501,7 @@ export type AddBinaryStashApiV1StashesFilePostResponses = {
     /**
      * Successful Response
      */
-    201: Stash;
+    201: CreatedStash;
 };
 
 export type AddBinaryStashApiV1StashesFilePostResponse = AddBinaryStashApiV1StashesFilePostResponses[keyof AddBinaryStashApiV1StashesFilePostResponses];

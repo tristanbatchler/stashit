@@ -36,7 +36,7 @@ from starlette.status import (
 
 from ..db import models, query
 from ..dependencies import CurrentUser, DBConn, IPAddr, stash_miss_limiter
-from ..response_models import Message, StashMetadata
+from ..response_models import CreatedStash, Message, StashMetadata
 from ..settings import settings
 from ..slug_service import new_slug
 from ..visitor import visitor_network
@@ -89,7 +89,7 @@ async def try_with_slug(
     user: models.User | None,
     expires_at: datetime | None = None,
     password: SecretStr | None = None,
-) -> models.Stash:
+) -> CreatedStash:
     if is_binary and user is None:
         raise HTTPException(HTTP_401_UNAUTHORIZED, "You must be logged in to do that")
     elif ip_addr is None:
@@ -132,7 +132,12 @@ async def try_with_slug(
                     )
 
                 await operation(stash.id_)
-                return stash
+                return CreatedStash(
+                    slug=stash.slug,
+                    url=f"{settings.WEB_BASE_URL.rstrip('/')}/{stash.slug}",
+                    is_protected=password is not None,
+                    expires_at=expires_at,
+                )
         except UniqueViolation:
             continue
 
@@ -201,7 +206,7 @@ async def revoke_stash(
             )
 
 
-@router.post("/text", status_code=HTTP_201_CREATED, response_model=models.Stash)
+@router.post("/text", status_code=HTTP_201_CREATED, response_model=CreatedStash)
 async def add_text_stash(
     content: Annotated[str, Body()],
     db_conn: DBConn,
@@ -209,7 +214,7 @@ async def add_text_stash(
     current_user: CurrentUser,
     expires_at: datetime | None = None,
     password: Annotated[SecretStr | None, Body()] = None,
-) -> models.Stash:
+) -> CreatedStash:
     if ip_addr is None:
         raise HTTPException(
             status_code=HTTP_401_UNAUTHORIZED,
@@ -244,7 +249,7 @@ def maybe_raise_content_too_large_exception(current_bytes: int):
 @router.post(
     "/file",
     status_code=HTTP_201_CREATED,
-    response_model=models.Stash,
+    response_model=CreatedStash,
     responses={
         HTTP_422_UNPROCESSABLE_CONTENT: {"model": Message},
         HTTP_413_CONTENT_TOO_LARGE: {"model": Message},
@@ -257,7 +262,7 @@ async def add_binary_stash(
     current_user: CurrentUser,
     expires_at: datetime | None = None,
     password: Annotated[SecretStr | None, Body()] = None,
-) -> models.Stash:
+) -> CreatedStash:
     if current_user is None:
         raise HTTPException(
             status_code=HTTP_401_UNAUTHORIZED,

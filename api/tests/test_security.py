@@ -53,6 +53,33 @@ def test_metadata_shows_the_uploader_only_to_admins(client, admin):
     assert client.get(url, headers=admin | VISITOR).json()["added_by_ip"] == "203.0.113.5"
 
 
+# Creating
+
+
+def test_creating_a_stash_returns_only_what_its_creator_needs(client, admin):
+    def check(r, is_protected, expires_at):
+        assert r.status_code == 201, r.text
+        slug = r.json()["slug"]
+        assert r.json() == {
+            "slug": slug,
+            "url": f"https://testserver/{slug}",
+            "is_protected": is_protected,
+            "expires_at": expires_at,
+        }
+
+    expiry = "2099-01-01T00:00:00Z"
+    url = f"{V1}/stashes/text"
+    check(client.post(url, json={"content": "x"}, headers=VISITOR), False, None)
+    r = client.post(
+        f"{url}?expires_at={expiry}", json={"content": "x", "password": "p"}, headers=VISITOR
+    )
+    check(r, True, expiry)
+    r = client.post(
+        f"{V1}/stashes/file", files={"file": ("a.txt", b"x")}, headers=admin | VISITOR
+    )
+    check(r, False, None)
+
+
 # Revoked and expired stashes
 
 

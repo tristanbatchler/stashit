@@ -11,6 +11,13 @@ class GoogleLoginLocation(BaseModel):
     url: str
 
 
+class CreatedStash(BaseModel):
+    slug: str
+    url: str
+    is_protected: bool
+    expires_at: datetime | None
+
+
 class StashMetadata(BaseModel):
     slug: str
     is_binary: bool
