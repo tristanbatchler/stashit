@@ -1,7 +1,8 @@
 import {
 	addBinaryStashApiV1StashesFilePost,
 	addTextStashApiV1StashesTextPost,
-	getConfigApiV1ConfigMaxUploadBytesGet
+	getConfigApiV1ConfigMaxUploadBytesGet,
+	getMaxTextBytesApiV1ConfigMaxTextBytesGet
 } from '$lib/client';
 
 import { createUploadClient } from '$lib/upload-client';
@@ -81,12 +82,31 @@ export async function createStash(
 	}
 
 	if (text.trim() !== '') {
+		const configResponse =
+			await getMaxTextBytesApiV1ConfigMaxTextBytesGet();
+
+		if (configResponse.error) {
+			throw new Error(
+				getErrorMessage(
+					configResponse.error,
+					'Could not determine maximum text size',
+				),
+			);
+		}
+
+		const maxTextBytes = configResponse.data;
+		const body = { content: text, password };
+
+		// The limit is on the whole request, not just the text.
+		if (new Blob([JSON.stringify(body)]).size > maxTextBytes) {
+			throw new Error(
+				`The text is too large. Maximum bytes is ${maxTextBytes}`,
+			);
+		}
+
 		const response =
 			await addTextStashApiV1StashesTextPost({
-				body: {
-					content: text,
-					password
-				},
+				body,
 				query: {
 					expires_at: expiresAt
 				}

@@ -88,13 +88,6 @@ CREATE INDEX IF NOT EXISTS idx_stashes_expiries_expires_at
     ON stashes_expiries (expires_at);
 
 
-CREATE TABLE IF NOT EXISTS stashes_one_time_views
-(
-    stash_id BIGINT PRIMARY KEY
-             REFERENCES stashes (id) ON DELETE CASCADE
-);
-
-
 CREATE TABLE IF NOT EXISTS stashes_password_hashes
 (
     stash_id     BIGINT PRIMARY KEY

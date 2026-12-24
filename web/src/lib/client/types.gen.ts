@@ -47,6 +47,28 @@ export type BodyAddTextStashApiV1StashesTextPost = {
 };
 
 /**
+ * CreatedStash
+ */
+export type CreatedStash = {
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Is Protected
+     */
+    is_protected: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+};
+
+/**
  * GoogleLoginLocation
  */
 export type GoogleLoginLocation = {
@@ -188,36 +210,6 @@ export type Message = {
      * Detail
      */
     detail: string;
-};
-
-/**
- * Stash
- */
-export type Stash = {
-    /**
-     * Id
-     */
-    id_: number;
-    /**
-     * Is Binary
-     */
-    is_binary: boolean;
-    /**
-     * Slug
-     */
-    slug: string;
-    /**
-     * Added
-     */
-    added: string;
-    /**
-     * Added By Ip
-     */
-    added_by_ip: string;
-    /**
-     * Added By User Id
-     */
-    added_by_user_id: number | null;
 };
 
 /**
@@ -471,7 +463,7 @@ export type AddTextStashApiV1StashesTextPostResponses = {
     /**
      * Successful Response
      */
-    201: Stash;
+    201: CreatedStash;
 };
 
 export type AddTextStashApiV1StashesTextPostResponse = AddTextStashApiV1StashesTextPostResponses[keyof AddTextStashApiV1StashesTextPostResponses];
@@ -509,7 +501,7 @@ export type AddBinaryStashApiV1StashesFilePostResponses = {
     /**
      * Successful Response
      */
-    201: Stash;
+    201: CreatedStash;
 };
 
 export type AddBinaryStashApiV1StashesFilePostResponse = AddBinaryStashApiV1StashesFilePostResponses[keyof AddBinaryStashApiV1StashesFilePostResponses];
@@ -766,6 +758,10 @@ export type GetStashMetadataApiV1StashesMetadataSlugGetErrors = {
      */
     404: Message;
     /**
+     * Gone
+     */
+    410: Message;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -812,6 +808,10 @@ export type GetStashViewsApiV1StashesViewsSlugGetErrors = {
      * Not Found
      */
     404: Message;
+    /**
+     * Gone
+     */
+    410: Message;
     /**
      * Validation Error
      */
@@ -1147,3 +1147,30 @@ export type GetConfigApiV1ConfigMaxUploadBytesGetResponses = {
 };
 
 export type GetConfigApiV1ConfigMaxUploadBytesGetResponse = GetConfigApiV1ConfigMaxUploadBytesGetResponses[keyof GetConfigApiV1ConfigMaxUploadBytesGetResponses];
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/config/max-text-bytes';
+};
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetErrors = {
+    /**
+     * Internal Server Error
+     */
+    500: Message;
+};
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetError = GetMaxTextBytesApiV1ConfigMaxTextBytesGetErrors[keyof GetMaxTextBytesApiV1ConfigMaxTextBytesGetErrors];
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponses = {
+    /**
+     * Response Get Max Text Bytes Api V1 Config Max Text Bytes Get
+     *
+     * Successful Response
+     */
+    200: number;
+};
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponse = GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponses[keyof GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponses];

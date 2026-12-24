@@ -149,6 +149,12 @@ watcher, otherwise it can't access the OpenAPI spec to generate the TypeScript.
 
 Anyone can stash text and open a link. Only admins can upload files and see the list of stashes. Admins are the Google accounts in `ADMIN_EMAILS`, e.g. `ADMIN_EMAILS=["me@example.com"]`; log out and in again after changing it.
 
+To everyone but admins, a revoked stash looks exactly like one that never existed (404), and an expired one is gone (410). That goes for its details and view counts as well as its content.
+
+### Size limits
+
+An uploaded file can be up to `APP_MAX_UPLOAD_BYTES` (5 GiB by default). Everything else, including stashed text, is limited to `APP_NON_UPLOAD_MAX_BODY_SIZE` (1 MiB by default) per request, because anyone can send it. The API reports the two limits at `/api/v1/config/max-upload-bytes` and `/api/v1/config/max-text-bytes`.
+
 ### Tests
 
 The API's tests need a throwaway Postgres database, which they empty between tests:

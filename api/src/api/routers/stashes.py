@@ -36,7 +36,7 @@ from starlette.status import (
 
 from ..db import models, query
 from ..dependencies import CurrentUser, DBConn, IPAddr, stash_miss_limiter
-from ..response_models import Message, StashMetadata
+from ..response_models import CreatedStash, Message, StashMetadata
 from ..settings import settings
 from ..slug_service import new_slug
 from ..visitor import visitor_network
@@ -75,6 +75,9 @@ async def list_stashes(
 
 MAX_SLUG_ATTEMPTS = 10
 
+# One message for every missing stash, so that it doesn't say which ones were revoked.
+STASH_NOT_FOUND = "Stash does not exist by that slug"
+
 password_hasher = PasswordHasher()
 
 
@@ -86,7 +89,7 @@ async def try_with_slug(
     user: models.User | None,
     expires_at: datetime | None = None,
     password: SecretStr | None = None,
-) -> models.Stash:
+) -> CreatedStash:
     if is_binary and user is None:
         raise HTTPException(HTTP_401_UNAUTHORIZED, "You must be logged in to do that")
     elif ip_addr is None:
@@ -129,7 +132,12 @@ async def try_with_slug(
                     )
 
                 await operation(stash.id_)
-                return stash
+                return CreatedStash(
+                    slug=stash.slug,
+                    url=f"{settings.WEB_BASE_URL.rstrip('/')}/{stash.slug}",
+                    is_protected=password is not None,
+                    expires_at=expires_at,
+                )
         except UniqueViolation:
             continue
 
@@ -198,7 +206,7 @@ async def revoke_stash(
             )
 
 
-@router.post("/text", status_code=HTTP_201_CREATED, response_model=models.Stash)
+@router.post("/text", status_code=HTTP_201_CREATED, response_model=CreatedStash)
 async def add_text_stash(
     content: Annotated[str, Body()],
     db_conn: DBConn,
@@ -206,7 +214,7 @@ async def add_text_stash(
     current_user: CurrentUser,
     expires_at: datetime | None = None,
     password: Annotated[SecretStr | None, Body()] = None,
-) -> models.Stash:
+) -> CreatedStash:
     if ip_addr is None:
         raise HTTPException(
             status_code=HTTP_401_UNAUTHORIZED,
@@ -241,7 +249,7 @@ def maybe_raise_content_too_large_exception(current_bytes: int):
 @router.post(
     "/file",
     status_code=HTTP_201_CREATED,
-    response_model=models.Stash,
+    response_model=CreatedStash,
     responses={
         HTTP_422_UNPROCESSABLE_CONTENT: {"model": Message},
         HTTP_413_CONTENT_TOO_LARGE: {"model": Message},
@@ -254,7 +262,7 @@ async def add_binary_stash(
     current_user: CurrentUser,
     expires_at: datetime | None = None,
     password: Annotated[SecretStr | None, Body()] = None,
-) -> models.Stash:
+) -> CreatedStash:
     if current_user is None:
         raise HTTPException(
             status_code=HTTP_401_UNAUTHORIZED,
@@ -417,6 +425,15 @@ async def raise_if_password_checks_fail(
         )
 
 
+def raise_if_cannot_be_unlocked(stash: query.GetStashBySlugRow, as_binary: bool):
+    if stash.is_binary != as_binary:
+        kind = "file" if stash.is_binary else "text"
+        raise HTTPException(HTTP_400_BAD_REQUEST, f"This is a {kind} stash")
+
+    if not stash.is_protected:
+        raise HTTPException(HTTP_400_BAD_REQUEST, "This stash has no password")
+
+
 @router.post(
     "/file/{slug}/unlock",
     status_code=HTTP_200_OK,
@@ -444,6 +461,7 @@ async def unlock_protected_file_stash(
         )
 
     stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
+    raise_if_cannot_be_unlocked(stash, as_binary=True)
 
     await raise_if_password_checks_fail(
         stash.id_, password, db_conn, ip_addr, current_user
@@ -478,6 +496,7 @@ async def unlock_protected_text_stash(
         )
 
     stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
+    raise_if_cannot_be_unlocked(stash, as_binary=False)
 
     await raise_if_password_checks_fail(
         stash.id_, password, db_conn, ip_addr, current_user
@@ -485,10 +504,14 @@ async def unlock_protected_text_stash(
     return await _get_text_stash_text_response(stash.id_, db_conn, ip_addr)
 
 
-async def find_stash(
+async def get_stash_from_slug(
     slug: str, db_conn: DBConn, ip_addr: str | None, current_user: CurrentUser
 ) -> query.GetStashBySlugRow:
-    """Every lookup by slug goes through here, so that guessing links is limited everywhere."""
+    """Every lookup by slug goes through here, so that all routes agree on what a visitor may see.
+
+    Admins see everything. For anyone else a revoked stash is a 404, exactly like one that never
+    existed, and an expired stash is a 410. Guessing links is limited here too.
+    """
     if ip_addr is None:
         raise HTTPException(
             HTTP_401_UNAUTHORIZED, "The server could not determine your IP address"
@@ -505,26 +528,15 @@ async def find_stash(
 
     stash = await query.get_stash_by_slug(db_conn, slug=slug)
 
-    if stash is None:
+    # Revoked stashes count as misses too, or the limit would tell them apart from wrong links.
+    if stash is None or (stash.revoked_at and not is_admin):
         if not is_admin:
             stash_miss_limiter.record_miss(ip_addr)
         raise HTTPException(
-            status_code=HTTP_404_NOT_FOUND, detail="Stash does not exist by that slug"
+            status_code=HTTP_404_NOT_FOUND, detail=STASH_NOT_FOUND
         )
 
-    return stash
-
-
-async def get_stash_from_slug(
-    slug: str, db_conn: DBConn, ip_addr: str, current_user: CurrentUser
-) -> query.GetStashBySlugRow:
-    stash = await find_stash(slug, db_conn, ip_addr, current_user)
-
-    if (
-        stash.expires_at
-        and stash.expires_at <= datetime.now(UTC)
-        and not (current_user and current_user.is_admin)
-    ):
+    if stash.expires_at and stash.expires_at <= datetime.now(UTC) and not is_admin:
         raise HTTPException(
             status_code=HTTP_410_GONE,
             detail="Stash has expired and is no longer available",
@@ -576,9 +588,7 @@ async def _get_file_stash_file_response(
 ) -> FileResponse:
     file_path = await query.get_stash_binary_path(db_conn, stash_id=stash_id)
     if file_path is None:
-        raise HTTPException(
-            HTTP_404_NOT_FOUND, "Stash content does not exist (is likely revoked)"
-        )
+        raise HTTPException(HTTP_404_NOT_FOUND, STASH_NOT_FOUND)
 
     path = Path(file_path)
     if not path.is_file():
@@ -639,9 +649,7 @@ async def _get_text_stash_text_response(
 ) -> str:
     content = await query.get_stash_text_content(db_conn, stash_id=stash_id)
     if content is None:
-        raise HTTPException(
-            HTTP_404_NOT_FOUND, "Stash content does not exist (is likely revoked)"
-        )
+        raise HTTPException(HTTP_404_NOT_FOUND, STASH_NOT_FOUND)
 
     async with db_conn.transaction():
         await query.create_stash_view(db_conn, stash_id=stash_id, ip_address=ip_addr)
@@ -655,13 +663,14 @@ async def _get_text_stash_text_response(
     response_model=StashMetadata,
     responses={
         HTTP_404_NOT_FOUND: {"model": Message},
+        HTTP_410_GONE: {"model": Message},
         HTTP_429_TOO_MANY_REQUESTS: {"model": Message},
     },
 )
 async def get_stash_metadata(
     slug: str, db_conn: DBConn, ip_addr: IPAddr, current_user: CurrentUser
 ) -> StashMetadata:
-    stash = await find_stash(slug, db_conn, ip_addr, current_user)
+    stash = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
     is_admin = current_user is not None and current_user.is_admin
 
     return StashMetadata(
@@ -682,6 +691,7 @@ async def get_stash_metadata(
     response_model=int,
     responses={
         HTTP_404_NOT_FOUND: {"model": Message},
+        HTTP_410_GONE: {"model": Message},
         HTTP_429_TOO_MANY_REQUESTS: {"model": Message},
     },
 )
@@ -692,7 +702,7 @@ async def get_stash_views(
     ip_addr: IPAddr,
     current_user: CurrentUser,
 ) -> int:
-    _ = await find_stash(slug, db_conn, ip_addr, current_user)
+    _ = await get_stash_from_slug(slug, db_conn, ip_addr, current_user)
 
     views: int | None = None
     if unique:

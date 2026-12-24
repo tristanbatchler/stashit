@@ -32,7 +32,7 @@ class BodyGuardMiddleware:
         if (
             scope["type"] != "http"
             or scope["method"] != "POST"
-            or scope["path"] != self._upload_path
+            or scope["path"].rstrip("/") != self._upload_path
         ):
             return await self._default_app(scope, receive, send)
 

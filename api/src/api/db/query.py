@@ -22,7 +22,6 @@ __all__: collections.abc.Sequence[str] = (
     "create_stash_binary_path",
     "create_stash_expiry",
     "create_stash_lockout",
-    "create_stash_one_time_view",
     "create_stash_password_attempt",
     "create_stash_password_hash",
     "create_stash_revocation",
@@ -41,7 +40,6 @@ __all__: collections.abc.Sequence[str] = (
     "get_stash_binary_path",
     "get_stash_by_slug",
     "get_stash_expiry",
-    "get_stash_one_time_view",
     "get_stash_password_hash",
     "get_stash_revocation",
     "get_stash_text_content",
@@ -429,19 +427,6 @@ INSERT INTO stashes_expiries (
     expires_at
 )
 VALUES (%(p1)s, %(p2)s)
-"""
-
-GET_STASH_ONE_TIME_VIEW: typing.Final[typing.LiteralString] = """-- name: GetStashOneTimeView :one
-SELECT stash_id
-FROM stashes_one_time_views
-WHERE stash_id = %(p1)s
-"""
-
-CREATE_STASH_ONE_TIME_VIEW: typing.Final[typing.LiteralString] = """-- name: CreateStashOneTimeView :exec
-INSERT INTO stashes_one_time_views (
-    stash_id
-)
-VALUES (%(p1)s)
 """
 
 GET_STASH_PASSWORD_HASH: typing.Final[typing.LiteralString] = """-- name: GetStashPasswordHash :one
@@ -893,17 +878,6 @@ async def get_stash_expiry(conn: ConnectionLike, *, stash_id: int) -> datetime.d
 
 async def create_stash_expiry(conn: ConnectionLike, *, stash_id: int, expires_at: datetime.datetime) -> None:
     await conn.execute(CREATE_STASH_EXPIRY, {"p1": stash_id, "p2": expires_at})
-
-
-async def get_stash_one_time_view(conn: ConnectionLike, *, stash_id: int) -> int | None:
-    row = await (await conn.execute(GET_STASH_ONE_TIME_VIEW, {"p1": stash_id})).fetchone()
-    if row is None:
-        return None
-    return row[0]
-
-
-async def create_stash_one_time_view(conn: ConnectionLike, *, stash_id: int) -> None:
-    await conn.execute(CREATE_STASH_ONE_TIME_VIEW, {"p1": stash_id})
 
 
 async def get_stash_password_hash(conn: ConnectionLike, *, stash_id: int) -> str | None:
