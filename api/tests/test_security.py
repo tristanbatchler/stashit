@@ -323,11 +323,35 @@ def send_body(client, path, content_type, start=b"", mb=8) -> tuple[int, int]:
     return status, sent
 
 
-def test_a_stranger_cannot_send_a_large_file(client):
+@pytest.mark.parametrize("path", ["stashes/file", "stashes/file/"])
+def test_a_stranger_cannot_send_a_large_file(client, path):
     status, megabytes = send_body(
-        client, f"{V1}/stashes/file", "multipart/form-data; boundary=x", FILE_START
+        client, f"{V1}/{path}", "multipart/form-data; boundary=x", FILE_START
     )
     assert (status, megabytes) == (401, 0)
+
+
+def test_an_admin_upload_with_a_trailing_slash_is_redirected_not_refused(client, admin):
+    r = client.post(
+        f"{V1}/stashes/file/",
+        files={"file": ("a", b"b" * 3 * 2**20)},
+        headers=admin | VISITOR,
+        follow_redirects=False,
+    )
+    assert (r.status_code, r.headers["location"].endswith("/stashes/file")) == (307, True)
+
+
+def test_the_reported_text_limit_is_the_real_one(client):
+    limit = client.get(f"{V1}/config/max-text-bytes", headers=VISITOR).json()
+    empty = len('{"content":""}')
+    for size, status in ((limit, 201), (limit + 1, 413)):
+        body = '{"content":"' + "a" * (size - empty) + '"}'
+        r = client.post(
+            f"{V1}/stashes/text",
+            content=body,
+            headers=VISITOR | {"content-type": "application/json"},
+        )
+        assert r.status_code == status, size
 
 
 def test_text_is_limited_to_a_megabyte(client):

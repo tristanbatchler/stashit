@@ -1147,3 +1147,30 @@ export type GetConfigApiV1ConfigMaxUploadBytesGetResponses = {
 };
 
 export type GetConfigApiV1ConfigMaxUploadBytesGetResponse = GetConfigApiV1ConfigMaxUploadBytesGetResponses[keyof GetConfigApiV1ConfigMaxUploadBytesGetResponses];
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/config/max-text-bytes';
+};
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetErrors = {
+    /**
+     * Internal Server Error
+     */
+    500: Message;
+};
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetError = GetMaxTextBytesApiV1ConfigMaxTextBytesGetErrors[keyof GetMaxTextBytesApiV1ConfigMaxTextBytesGetErrors];
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponses = {
+    /**
+     * Response Get Max Text Bytes Api V1 Config Max Text Bytes Get
+     *
+     * Successful Response
+     */
+    200: number;
+};
+
+export type GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponse = GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponses[keyof GetMaxTextBytesApiV1ConfigMaxTextBytesGetResponses];

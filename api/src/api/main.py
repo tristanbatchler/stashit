@@ -81,4 +81,10 @@ async def get_config() -> int:
     return settings.APP_MAX_UPLOAD_BYTES
 
 
+@main_router.get("/config/max-text-bytes", status_code=HTTP_200_OK, response_model=int)
+async def get_max_text_bytes() -> int:
+    """The most a request to stash text may send, counting the JSON around the text."""
+    return settings.APP_NON_UPLOAD_MAX_BODY_SIZE
+
+
 app.include_router(main_router)
